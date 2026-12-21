@@ -43,14 +43,82 @@ INTERNAL ANALYTICAL FRAMEWORKS (apply strictly, but write output in plain execut
 """
 
 
-class AuditScorecard(BaseModel):
-    ppn_mac_score: int = Field(description="0-20: Concrete PPN 026 delivery plan")
-    cohort_impact_score: int = Field(description="0-15: Priority cohorts & internal/external social impact")
-    erp_evidence_score: int = Field(description="0-20: ERP & PA23 s.71 reporting auditability")
-    sme_inclusion_score: int = Field(description="0-15: Realistic, low-burden SME onboarding")
-    risk_resilience_score: int = Field(description="0-15: Protection against cascading implementation challenges")
-    contract_balance_score: int = Field(description="0-15: Fair contractual safeguards + supplier collaboration")
-    priority_fix: str = Field(description="1 crisp executive sentence: single highest-impact fix before submitting")
+class EvidenceChecklist(BaseModel):
+    # 1. PPN 026 Delivery Plan (4 checks x 5 pts = 20)
+    quantifies_jobs_and_training: bool = Field(
+        description="True if the bid gives specific numbers for jobs AND training/apprenticeships."
+    )
+    commits_fair_pay_and_conditions: bool = Field(
+        description="True if the bid explicitly commits to pay above statutory minimum wage (e.g. Real Living Wage) and fair/flexible working conditions."
+    )
+    specifies_accredited_standards: bool = Field(
+        description="True if the bid names accredited qualifications, apprenticeship levels (e.g. Level 3), or certified training standards."
+    )
+    defines_permanent_and_progression: bool = Field(
+        description="True if the bid specifies employment quality (e.g. permanent roles) AND structured in-work progression pathways."
+    )
+
+    # 2. Priority Cohorts & Social Impact (3 checks x 5 pts = 15)
+    names_specific_priority_cohorts: bool = Field(
+        description="True ONLY if the bid explicitly names specific priority cohorts (e.g. 16-24 NEETs, care leavers, people with disabilities). False if it only says generic 'disadvantaged groups'."
+    )
+    names_external_delivery_partners: bool = Field(
+        description="True if the bid names concrete recruitment/delivery partners (e.g. local authorities, charities) or quantified cohort placement share targets."
+    )
+    defines_recurring_tracking_cadence: bool = Field(
+        description="True if the bid specifies a recurring monitoring frequency (e.g. monthly or quarterly) and a named role."
+    )
+
+    # 3. ERP & PA23 s.71 Auditability (4 checks x 5 pts = 20)
+    assigns_operational_post_award_owner: bool = Field(
+        description="True ONLY if post-award delivery/tracking is assigned to an operational or delivery role (False if owned by a pre-award Bid Manager)."
+    )
+    integrates_with_prime_erp: bool = Field(
+        description="True if social value data feeds into the prime contractor's core ERP or structured digital system."
+    )
+    supports_pa23_annual_kpi_reporting: bool = Field(
+        description="True if reporting is explicitly structured for auditable annual KPI publication under Procurement Act 2023 Section 71."
+    )
+    claims_unverified_proxy_pounds: bool = Field(
+        description="RED FLAG: True ONLY if the bid claims an unverified headline £ social value proxy figure (e.g. '£1.2m in Social Value') without a cost-benefit methodology."
+    )
+
+    # 4. SME Inclusion & Feasibility (3 checks x 5 pts = 15)
+    uses_low_burden_sme_intake: bool = Field(
+        description="True if the bid provides a minimal, standardised intake mechanism designed for SMEs (e.g. simple intake form)."
+    )
+    uses_pilot_or_phased_rollout: bool = Field(
+        description="True if the bid uses a structured pilot or phased onboarding approach for subcontractors."
+    )
+    explicitly_avoids_duplicate_portals: bool = Field(
+        description="True if the bid explicitly avoids forcing subcontractors onto duplicate standalone portals or assuming SMEs have API-ready ERPs."
+    )
+
+    # 5. Delivery Risk Resilience (3 checks x 5 pts = 15)
+    defines_contract_and_supply_scope: bool = Field(
+        description="True if the bid clearly states contract value, duration, and subcontractor/supply-chain footprint."
+    )
+    relies_on_passive_sme_encouragement: bool = Field(
+        description="RED FLAG: True ONLY if the bid passively 'encourages' subcontractors to hire/deliver without concrete prime-led delivery mechanisms."
+    )
+    uses_manual_emailed_spreadsheets: bool = Field(
+        description="RED FLAG: True ONLY if subcontractor tracking relies on manually emailed Excel spreadsheets."
+    )
+
+    # 6. Commercial & Contract Balance (3 checks x 5 pts = 15)
+    uses_punitive_payment_retentions: bool = Field(
+        description="RED FLAG: True ONLY if the bid imposes payment retention or financial penalties on subcontractors for late reporting."
+    )
+    includes_collaborative_remediation_window: bool = Field(
+        description="True if the bid includes a fair, structured remediation or cure window for data discrepancies."
+    )
+    includes_joint_review_workshops: bool = Field(
+        description="True if the bid establishes recurring collaborative governance forums (e.g. joint review workshops) with suppliers."
+    )
+
+    priority_fix: str = Field(
+        description="1 crisp executive sentence stating the single highest-impact fix before submitting (or 'Bid meets core readiness criteria; verify evidence pack prior to submission' if nearly all checks pass)."
+    )
 
 
 def _ask_ai(client, sop, prompt_text, trace_log, step_label):
@@ -61,172 +129,7 @@ def _ask_ai(client, sop, prompt_text, trace_log, step_label):
                 model=model_name,
                 system_instruction=sop,
                 input=prompt_text,
-                generation_config={"temperature": 0.1, "max_output_tokens": 850},
+                generation_config={"temperature": 0.0, "max_output_tokens": 850},
             )
             elapsed = round(time.time() - start, 1)
             trace_log.append(f"{step_label}: {model_name} ({elapsed}s)")
-            return res.output_text
-        except Exception:
-            continue
-    raise RuntimeError("All backup models are temporarily busy. Please try again in a minute.")
-
-
-def _ask_ai_structured(client, sop, prompt_text, schema_class, trace_log, step_label):
-    for model_name in FAST_MODELS:
-        start = time.time()
-        try:
-            res = client.interactions.create(
-                model=model_name,
-                system_instruction=sop,
-                input=prompt_text,
-                response_format={
-                    "type": "text",
-                    "mime_type": "application/json",
-                    "schema": schema_class.model_json_schema(),
-                },
-                generation_config={"temperature": 0.1},
-            )
-            elapsed = round(time.time() - start, 1)
-            trace_log.append(f"{step_label}: {model_name} ({elapsed}s)")
-            return schema_class.model_validate_json(res.output_text)
-        except Exception:
-            continue
-    raise RuntimeError("All backup models failed to return structured JSON.")
-
-
-def _clamp(val, max_pts):
-    return max(0, min(int(val), max_pts))
-
-
-def run_full_audit(api_key, bid_text, supply_complexity, tech_maturity, progress=None):
-    """Runs the 3-agent + Quality Gate + deterministic scoring pipeline."""
-    client = genai.Client(api_key=api_key, http_options={"timeout": 20000})
-    trace_log = []
-
-    def notify(msg):
-        if progress:
-            progress(msg)
-
-    # 1. Deterministic Strategy Rule (0.0s, zero AI)
-    notify("Step 1/5: Classifying rollout strategy (deterministic rule)...")
-    fixed_strategy = STRATEGY_TABLE[(supply_complexity, tech_maturity)]
-
-    # 2. Agent 1 — High-Level Compliance Summary
-    notify("Step 2/5: Reviewing UK PPN 026 & PA23 Section 71 compliance...")
-    agent_1_sop = (
-        f"You are a senior UK Public Procurement Compliance Reviewer.\nFollow ONLY this rulebook:\n{RULEBOOK_PPN026}\n"
-        "Write in clear, concise executive English (under 180 words). Do NOT use academic jargon like 'SROP' or 'OSP/CSP'.\n"
-        "Use EXACTLY these three Markdown headings:\n"
-        "#### Evidenced Commitments\n"
-        "- (bullet points listing only evidenced PPN 026 criteria)\n"
-        "#### Critical Compliance Gaps\n"
-        "1. (top 3 numbered gaps)\n"
-        "#### Readiness Verdict\n"
-        "(1 crisp sentence)"
-    )
-    summary_report = _ask_ai(client, agent_1_sop, bid_text, trace_log, "Agent 1 (Compliance Summary)")
-
-    # 3. Agent 2 — Thematic Delivery & Governance Review
-    notify("Step 3/5: Evaluating operational alignment, delivery risks & contract terms...")
-    agent_2_sop = (
-        f"You are a senior Operations, ERP & Supply Chain Governance Advisor.\n"
-        f"Do NOT repeat the PPN 026 compliance list. Apply ONLY these rules:\n{RULEBOOK_OPERATIONS}\n"
-        "Respect the Recommended Rollout Strategy provided.\n"
-        "CRITICAL STYLE RULE: Write in plain executive English for bid directors and procurement leads. "
-        "NEVER print academic jargon or internal codes such as 'STS', 'JPSM', 'SROP', 'Ch. 4', 'Ch. 10', or 'P1-P9'.\n"
-        "Keep under 240 words. Use EXACTLY these five Markdown headings:\n"
-        "#### People, Process & Tech Alignment\n"
-        "(1-2 crisp sentences diagnosing where roles, tools, and supplier reality clash)\n"
-        "#### Key Challenges & Knock-On Risks\n"
-        "(1-2 crisp sentences tracing how one weakness triggers the next in plain English, e.g., A -> B -> C)\n"
-        "#### Process & ERP Redesign\n"
-        "(1-2 crisp sentences: fix internal ownership first, then practical ERP integration)\n"
-        "#### Contractual Safeguards\n"
-        "(1 crisp sentence: fair verification clause without punitive retentions)\n"
-        "#### Supplier Collaboration\n"
-        "(1 crisp sentence: practical SME support aligned to the rollout strategy)"
-    )
-    agent_2_prompt = (
-        f"RECOMMENDED ROLLOUT STRATEGY: {fixed_strategy}\n\n"
-        f"ORIGINAL BID:\n{bid_text}\n\n"
-        f"COMPLIANCE SUMMARY:\n{summary_report}"
-    )
-    thematic_report = _ask_ai(client, agent_2_sop, agent_2_prompt, trace_log, "Agent 2 (Thematic Draft 1)")
-
-    # 4. Agent 3 — Quality Gate Rework Loop (max 1 rework)
-    notify("Step 4/5: Running automated Quality Gate checks...")
-    agent_3_sop = (
-        "You are a strict Quality Gate Critic. Inspect the Thematic Delivery Review against 4 rules:\n"
-        "1. INTERNAL ROLE FIRST: Did it fix internal ownership BEFORE adding software?\n"
-        "2. REALISTIC FOR SMEs: Did it layer tech onto the PRIME's ERP (NOT assume small SMEs have API-ready ERPs)?\n"
-        "3. FACT-STRICT: Did it stick only to facts in the bid?\n"
-        "4. PLAIN ENGLISH: Did it avoid jargon/codes like 'STS', 'JPSM', 'P1', 'P3', 'P4', 'P9', 'SROP'?\n"
-        "Start with EXACTLY one line: 'VERDICT: PASS' or 'VERDICT: REWORK'\n"
-        "Then one line starting with 'FEEDBACK:' stating the exact fix needed (or 'All rules met')."
-    )
-    critic_history = []
-    rework_triggered = False
-
-    for check_num in range(1, 3):
-        critic_out = _ask_ai(
-            client,
-            agent_3_sop,
-            f"ORIGINAL BID:\n{bid_text}\n\nTHEMATIC REVIEW DRAFT:\n{thematic_report}",
-            trace_log,
-            f"Agent 3 (Quality Gate #{check_num})",
-        )
-        critic_history.append(f"**Check #{check_num}:**\n{critic_out}")
-        if "VERDICT: PASS" in critic_out:
-            break
-        if check_num == 1:
-            rework_triggered = True
-            notify("Step 4/5: Quality Gate flagged an issue -> refining thematic review...")
-            thematic_report = _ask_ai(
-                client,
-                agent_2_sop + "\nFix EVERY issue listed in QUALITY GATE FEEDBACK.",
-                f"{agent_2_prompt}\n\nPREVIOUS DRAFT:\n{thematic_report}\n\nQUALITY GATE FEEDBACK:\n{critic_out}",
-                trace_log,
-                "Agent 2 (Rework)",
-            )
-
-    # 5. Structured Scorer + Deterministic Python Math
-    notify("Step 5/5: Calculating executive scorecard & PA23 s.71 risk band...")
-    scorer_sop = (
-        "You are a strict UK Public Procurement Scorer. Grade the ORIGINAL BID using the approved "
-        "Compliance Summary and Thematic Review. Score harshly where delivery plans, ERP evidence, "
-        "or fair SME terms are missing. Use plain executive English with no academic jargon."
-    )
-    scorer_input = f"ORIGINAL BID:\n{bid_text}\n\nSUMMARY:\n{summary_report}\n\nTHEMATIC REVIEW:\n{thematic_report}"
-    card = _ask_ai_structured(client, scorer_sop, scorer_input, AuditScorecard, trace_log, "Scorer (Structured JSON)")
-
-    scores = {
-        "PPN 026 Delivery Plan (/20)": _clamp(card.ppn_mac_score, 20),
-        "Priority Cohorts & Social Impact (/15)": _clamp(card.cohort_impact_score, 15),
-        "ERP & PA23 s.71 Auditability (/20)": _clamp(card.erp_evidence_score, 20),
-        "SME Inclusion & Feasibility (/15)": _clamp(card.sme_inclusion_score, 15),
-        "Delivery Risk Resilience (/15)": _clamp(card.risk_resilience_score, 15),
-        "Commercial & Contract Balance (/15)": _clamp(card.contract_balance_score, 15),
-    }
-    total = sum(scores.values())
-
-    if total >= 80:
-        band = "GOOD (Bid-Ready)"
-    elif total >= 60:
-        band = "APPROACHING TARGET (Close ERP & SME Gaps)"
-    elif total >= 40:
-        band = "REQUIRES IMPROVEMENT (Operational Misalignment)"
-    else:
-        band = "INADEQUATE (High PA23 Exclusion Risk)"
-
-    return {
-        "fixed_strategy": fixed_strategy,
-        "summary_report": summary_report,
-        "thematic_report": thematic_report,
-        "critic_history": critic_history,
-        "rework_triggered": rework_triggered,
-        "scores": scores,
-        "total": total,
-        "band": band,
-        "priority_fix": card.priority_fix,
-        "trace_log": trace_log,
-    }
