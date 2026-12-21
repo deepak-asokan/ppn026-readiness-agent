@@ -3,7 +3,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from pypdf import PdfReader
-from annex_verifier import apply_annex_results, verify_annex_pack
+from annex_verifier import apply_annex_results, get_demo_annex_pdfs, verify_annex_pack
 from engine import get_band_label, run_full_audit
 from tracker import render_evm_tracker
 
@@ -11,7 +11,7 @@ MAX_ANNEX_FILES = 5
 MAX_ANNEX_BYTES = 5 * 1024 * 1024
 
 st.set_page_config(
-    page_title="PPN 026 & Digital Procurement Readiness Suite",
+    page_title="PPN 026 & Digital Procurement Readiness Auditor",
     layout="wide",
 )
 
@@ -298,7 +298,12 @@ bid_text = st.text_area(
     placeholder="Paste your Social Value Method Statement or tender response here...",
 )
 
+api_key = get_api_key()
+limit_hit = st.session_state.run_count >= 5
+annex_limit_hit = st.session_state.annex_run_count >= 5
+
 valid_annexes = []
+demo_payloads = get_demo_annex_pdfs()
 with st.expander("Supporting Annexes (Optional — Pre-Screen to Unlock up to +15 pts DOC-ANNEX)"):
     st.caption(
         "Upload up to **5 fictional/redacted PDFs** (max 5 MB each): MOUs, Living Wage cert, "
@@ -324,9 +329,36 @@ with st.expander("Supporting Annexes (Optional — Pre-Screen to Unlock up to +1
         if valid_annexes:
             st.caption("Ready to inspect: " + ", ".join(name for name, _ in valid_annexes))
 
-api_key = get_api_key()
-limit_hit = st.session_state.run_count >= 5
-annex_limit_hit = st.session_state.annex_run_count >= 5
+    st.divider()
+    st.caption(
+        "**No PDFs handy?** Load the **NHS Detailed Pack** above, then test two built-in synthetic PDFs: "
+        "one consistent signed MOU (`nhs_mou_consistent.pdf`) and one mismatched unsigned draft audit quote "
+        "(`audit_quote_mismatched_unsigned.pdf`)."
+    )
+    d1, d2, d3 = st.columns([1.65, 1.0, 1.1])
+    with d1:
+        run_demo_annex_clicked = st.button(
+            "Test Built-In Demo Annexes (2 PDFs)",
+            disabled=annex_limit_hit or not bid_text.strip(),
+            use_container_width=True,
+            key="btn_demo_annex",
+        )
+    with d2:
+        st.download_button(
+            "Download MOU PDF",
+            data=demo_payloads[0][1],
+            file_name=demo_payloads[0][0],
+            mime="application/pdf",
+            use_container_width=True,
+        )
+    with d3:
+        st.download_button(
+            "Download Draft Quote",
+            data=demo_payloads[1][1],
+            file_name=demo_payloads[1][0],
+            mime="application/pdf",
+            use_container_width=True,
+        )
 
 btn_col1, btn_col2 = st.columns([1.2, 1.5])
 with btn_col1:
@@ -398,6 +430,41 @@ if run_annex_only_clicked:
                 status.update(label="Annex screening complete", state="complete", expanded=False)
             except Exception as err:
                 status.update(label="Annex screening failed", state="error")
+                st.error(str(err))
+
+if run_demo_annex_clicked:
+    if not api_key:
+        st.error("GEMINI_API_KEY is missing. Add it in Streamlit Cloud Secrets (or your local .env file).")
+    elif "base_result" not in st.session_state and limit_hit:
+        st.error("Full-audit session limit reached (5 / 5). Refresh the app to start a new session.")
+    else:
+        with st.status("Running built-in demo annex pre-screening (2 PDFs)...", expanded=True) as status:
+            try:
+                if "base_result" not in st.session_state:
+                    base_res = run_full_audit(
+                        api_key=api_key,
+                        bid_text=bid_text,
+                        supply_complexity=supply_complexity,
+                        tech_maturity=tech_maturity,
+                        progress=lambda msg: status.write(msg),
+                        has_evidence_pack=False,
+                    )
+                    st.session_state.base_result = base_res
+                    st.session_state.run_count += 1
+
+                status.write("Pre-screening 2 built-in synthetic annex PDFs (DOC-ANNEX 15 pts)...")
+                annex_res = verify_annex_pack(
+                    api_key=api_key,
+                    bid_text=bid_text,
+                    file_payloads=demo_payloads,
+                    progress=lambda msg: status.write(msg),
+                )
+                st.session_state.annex_result = annex_res
+                st.session_state.annex_run_count += 1
+                st.session_state.audit_run_id += 1
+                status.update(label="Demo annex screening complete", state="complete", expanded=False)
+            except Exception as err:
+                status.update(label="Demo annex screening failed", state="error")
                 st.error(str(err))
 
 if "base_result" in st.session_state:
