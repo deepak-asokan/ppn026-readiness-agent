@@ -132,4 +132,8 @@ def _ask_ai(client, sop, prompt_text, trace_log, step_label):
                 generation_config={"temperature": 0.0, "max_output_tokens": 850},
             )
             elapsed = round(time.time() - start, 1)
-            trace_log.append(f"{step_label}: {model_name} ({elapsed}s)")
+            trace_log.append(step_label + ": " + model_name + " (" + str(elapsed) + "s)")
+            return res.output_text
+        except Exception:
+            continue
+    raise RuntimeError("All backup models are temporarily busy. Please try again in a minute.")
