@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from pypdf import PdfReader
 from engine import get_band_label, run_full_audit
+from tracker import render_evm_tracker
 
 st.set_page_config(
     page_title="PPN 026 & Digital Procurement Readiness Auditor",
@@ -183,11 +184,23 @@ if "last_pdf_sig" not in st.session_state:
 if "pdf_notice" not in st.session_state:
     st.session_state.pdf_notice = None
 
-st.title("PPN 026 & Digital Procurement Readiness Auditor")
+st.title("PPN 026 & Digital Procurement Readiness Suite")
 st.caption(
-    "Pre-submission diagnostic for UK PPN 026 (Jan 2027), Procurement Act 2023 Section 71, "
-    "ERP auditability, and SME supply-chain delivery."
+    "Lifecycle control for UK PPN 026 (Jan 2027) and Procurement Act 2023 Section 71 — "
+    "from pre-submission diagnostic to post-award Earned Value tracking."
 )
+
+mode = st.radio(
+    "Workspace",
+    ["Pre-Bid Readiness Auditor", "Post-Award Delivery Tracker (EVM)"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+st.divider()
+
+if mode == "Post-Award Delivery Tracker (EVM)":
+    render_evm_tracker()
+    st.stop()
 
 with st.sidebar:
     st.subheader("Supply & Technology Context")
