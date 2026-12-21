@@ -108,6 +108,128 @@ ANNEX_SOP = (
 )
 
 
+def _pdf_escape(text):
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _build_simple_pdf(title, lines):
+    """Generates a valid single-page PDF 1.4 document in pure Python (zero external packages)."""
+    wrapped = []
+    for line in lines:
+        words = line.split()
+        if not words:
+            wrapped.append("")
+            continue
+        current = words[0]
+        for word in words[1:]:
+            if len(current) + 1 + len(word) <= 82:
+                current += " " + word
+            else:
+                wrapped.append(current)
+                current = word
+        wrapped.append(current)
+
+    content_parts = [
+        "BT",
+        "/F1 13 Tf",
+        "50 790 Td",
+        "(" + _pdf_escape(title) + ") Tj",
+        "/F1 10 Tf",
+        "0 -26 Td",
+        "15 TL",
+    ]
+    for wline in wrapped:
+        content_parts.append("(" + _pdf_escape(wline) + ") Tj T*")
+    content_parts.append("ET")
+    stream_bytes = ("\n".join(content_parts) + "\n").encode("latin-1", errors="replace")
+
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        (
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n"
+        ),
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n",
+        (
+            b"5 0 obj\n<< /Length "
+            + str(len(stream_bytes)).encode("ascii")
+            + b" >>\nstream\n"
+            + stream_bytes
+            + b"endstream\nendobj\n"
+        ),
+    ]
+
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(buf))
+        buf.extend(obj)
+
+    xref_pos = len(buf)
+    buf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+
+    buf.extend(
+        (
+            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\n"
+            f"startxref\n{xref_pos}\n%%EOF\n"
+        ).encode("ascii")
+    )
+    return bytes(buf)
+
+
+def get_demo_annex_pdfs():
+    """Returns two synthetic in-memory PDFs matching the NHS Detailed Pack demo."""
+    mou_bytes = _build_simple_pdf(
+        "MEMORANDUM OF UNDERSTANDING (SYNTHETIC DEMO)",
+        [
+            "Date: 12 November 2026",
+            "Parties: Prime Contractor Ltd, Westshire Borough Council Employment Hub, "
+            "Bridgelink Care-Leaver Foundation, and Northfield Technical College.",
+            "",
+            "Scope: Pre-vetted candidate referrals and workplace mentoring targeting "
+            "16-24 NEETs, care leavers, and candidates with disabilities or long-term "
+            "health conditions (minimum 7 of 13 placements across the 4-year £11.2m "
+            "public hospital facilities maintenance contract).",
+            "",
+            "Term: 1 April 2027 to 31 March 2031.",
+            "",
+            "Authorised Signatures:",
+            "Signed: /s/ A. Patel, Head of Employment Hub, Westshire Borough Council - 12 Nov 2026",
+            "Signed: /s/ S. Okafor, Director, Bridgelink Care-Leaver Foundation - 12 Nov 2026",
+            "Signed: /s/ D. Grant, Curriculum Lead, Northfield Technical College - 12 Nov 2026",
+        ],
+    )
+
+    quote_bytes = _build_simple_pdf(
+        "DRAFT ASSURANCE PROPOSAL (SYNTHETIC DEMO)",
+        [
+            "Prepared by: Northbridge Audit Associates",
+            "Prepared for: Prime Contractor Ltd",
+            "Date: Undated Draft",
+            "",
+            "Proposed Scope: General ISO 9001 quality management system review only. "
+            "Annual statutory Social Value KPI assurance under Procurement Act 2023 "
+            "Section 71 is excluded from this proposal.",
+            "",
+            "Contract Period Covered: Year 1 only (1 April 2027 to 31 March 2028). "
+            "Years 2 to 4 are out of scope.",
+            "",
+            "Fees: To be confirmed following appointment (no itemised fee schedule attached).",
+            "",
+            "Document Status: DRAFT - NOT SIGNED OR AUTHORISED",
+        ],
+    )
+
+    return [
+        ("nhs_mou_consistent.pdf", mou_bytes),
+        ("audit_quote_mismatched_unsigned.pdf", quote_bytes),
+    ]
+
+
 def _extract_pdf_text(pdf_bytes, max_chars=6000):
     try:
         reader = PdfReader(io.BytesIO(pdf_bytes))
@@ -196,7 +318,12 @@ def verify_annex_pack(api_key, bid_text, file_payloads, progress=None):
             last_err = err_name + (": " + err_msg if err_msg else "")
             trace_log.append("Annex Verifier (Multimodal) skipped " + model_name + " (" + last_err + ")")
             lower_msg = err_msg.lower()
-            if err_name in ("TypeError", "AttributeError") or "invalid" in lower_msg or "unsupported" in lower_msg:
+            if (
+                err_name in ("TypeError", "AttributeError")
+                or "invalid" in lower_msg
+                or "unsupported" in lower_msg
+                or "400" in lower_msg
+            ):
                 break
             time.sleep(0.4)
 
@@ -286,4 +413,33 @@ def apply_annex_results(base_result, annex_result):
     if not annex_result:
         return base_result
 
-    doc_cat
+    doc_cat = "Documentary Verification Gate (/15)"
+    scores = dict(base_result["scores"])
+    scores[doc_cat] = annex_result["annex_total"]
+
+    total = sum(scores.values())
+    band = get_band_label(total)
+
+    checklist = [row for row in base_result["checklist"] if row.get("metric_id") != "DOC-ANNEX"]
+    for row in annex_result["annex_rows"]:
+        checklist.append(row)
+
+    action_plan = [row for row in base_result["action_plan"] if row.get("metric_id") != "DOC-ANNEX"]
+    for row in annex_result["annex_rows"]:
+        if row["gain"] > 0:
+            action_plan.append(row)
+    action_plan.sort(key=lambda x: (-x["gain"], -x["max_pts"]))
+
+    merged = dict(base_result)
+    merged["scores"] = scores
+    merged["total"] = total
+    merged["band"] = band
+    merged["checklist"] = checklist
+    merged["action_plan"] = action_plan
+    merged["trace_log"] = list(base_result["trace_log"]) + list(annex_result["trace_log"])
+    merged["annex_rows"] = annex_result["annex_rows"]
+    merged["annex_mode"] = annex_result["annex_mode"]
+    merged["annex_total"] = annex_result["annex_total"]
+    merged["files_checked"] = annex_result["files_checked"]
+    merged["has_annexes"] = True
+    return merged
