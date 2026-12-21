@@ -54,6 +54,50 @@ STRONG_SAMPLE = (
     "a 30-day collaborative remediation window for data discrepancies."
 )
 
+NHS_SAMPLE = (
+    "Across this £11.2m, 4-year public hospital facilities maintenance contract covering 12 specialist "
+    "Tier-2 SME subcontractors, we will deliver auditable outcomes under UK PPN 026 (Outcome 1: 1a, 1b, "
+    "1c; Outcome 2: 2a, 2b, 2c). No unverified headline proxy £ social value figures are claimed. A "
+    "ringfenced £185,000 social value delivery budget covers 0.5 FTE Operations Delivery Lead allocation "
+    "(£105,000), SME onboarding and workshops (£32,000), and mentoring/workplace adjustments (£48,000), "
+    "plus £48,000 from our existing Apprenticeship Levy account.\n\n"
+    "We will create 8 permanent, full-time technician roles (starting by 1 June 2027, within 60 days of "
+    "award), tracked via monthly HR attrition reviews against a 90% 12-month retention target. All directly "
+    "employed roles pay at or above the current Real Living Wage—verified through our active Living Wage "
+    "Foundation accreditation and quarterly automated payroll checks—with guaranteed minimum hours and "
+    "flexible shift-swap options. We will also deliver 5 Level 3 Engineering Technician apprenticeships "
+    "accredited by City & Guilds, with dated progression reviews at Months 6, 12, and 24 leading to "
+    "permanent Level 4 technician grade eligibility.\n\n"
+    "At least 50% of total opportunities (minimum 7 of 13 placements) are ringfenced for 16-24 NEETs, "
+    "care leavers, and candidates with disabilities or long-term health conditions. Signed Memoranda of "
+    "Understanding (dated November 2026) are in place with Westshire Borough Council Employment Hub, "
+    "Bridgelink Care-Leaver Foundation, and Northfield Technical College for pre-vetted referrals and "
+    "workplace mentoring. Monthly KPI tracking measures strict additionality against our verified "
+    "pre-contract baseline: 0 existing roles assigned to this depot, 0 active Tier-2 apprenticeship "
+    "placements, and 2% legacy priority-cohort representation.\n\n"
+    "Pre-award Bid Manager involvement ends at contract signature (1 April 2027), with formal handover "
+    "to our named Operations Delivery Lead (Deputy: Regional Contract Manager) under a signed RACI matrix. "
+    "Our company retains prime-contractor accountability; if a Tier-2 subcontractor drops out or misses a "
+    "milestone, unfilled placements transfer directly into our main depot intake within 45 days. Manual "
+    "emailed Excel spreadsheets are replaced by direct integration into our core SAP S/4HANA ERP via an "
+    "API capturing 4 mandatory fields (Role ID, Cohort Code, Wage Band Confirmation, Verified Hours/Month) "
+    "with automated completeness and duplicate-ID checks plus immutable, timestamped audit logs. UAT "
+    "completes by 15 May 2027 ahead of go-live on 1 June 2027. Annual Procurement Act 2023 Section 71 "
+    "KPIs will be published in the Cabinet Office CSV/PDF schema, backed by payroll/enrolment evidence "
+    "packs and an annual independent review by Harbour Assurance LLP.\n\n"
+    "To protect SME capacity, we explicitly avoid duplicate standalone supplier portals and do not assume "
+    "SMEs run API-ready ERPs. Subcontractors complete a 3-field web intake form (Headcount Placed, "
+    "Training Hours, Apprenticeship Status) taking under 5 minutes per month, supported by a 1-page visual "
+    "guide or an assisted check-in call during monthly progress meetings. Rollout begins with a 90-day / "
+    "5-event pilot across 3 Tier-2 suppliers, requiring 3 pass/fail exit gates before scaling: >=90% "
+    "on-time submissions, <5% validation errors, and >=4/5 supplier usability score. Punitive payment "
+    "retentions and unannounced audits are strictly excluded in favour of proportional, non-financial KPI "
+    "improvement notices. Any data discrepancy triggers a 30-day collaborative remediation window (Week 1 "
+    "joint root-cause call, Weeks 2-3 guided resubmission support, Week 4 Contract Governance Board "
+    "escalation only if unresolved), alongside quarterly joint review workshops with a published standing "
+    "agenda, shared action log, and anonymous supplier feedback pulse."
+)
+
 
 def get_api_key():
     try:
@@ -64,12 +108,12 @@ def get_api_key():
 
 def get_band_color(score):
     if score >= 80:
-        return "#059669"
+        return "#047857"
     if score >= 60:
-        return "#2563EB"
+        return "#1D4ED8"
     if score >= 40:
-        return "#D97706"
-    return "#DC2626"
+        return "#B45309"
+    return "#B91C1C"
 
 
 def build_speedometer(display_score, baseline_score):
@@ -89,10 +133,10 @@ def build_speedometer(display_score, baseline_score):
             "borderwidth": 1,
             "bordercolor": "rgba(148,163,184,0.35)",
             "steps": [
-                {"range": [0, 40], "color": "rgba(220,38,38,0.18)"},
-                {"range": [40, 60], "color": "rgba(217,119,6,0.18)"},
-                {"range": [60, 80], "color": "rgba(37,99,235,0.18)"},
-                {"range": [80, 100], "color": "rgba(5,150,105,0.18)"},
+                {"range": [0, 40], "color": "rgba(185,28,28,0.15)"},
+                {"range": [40, 60], "color": "rgba(180,83,9,0.15)"},
+                {"range": [60, 80], "color": "rgba(29,78,216,0.15)"},
+                {"range": [80, 100], "color": "rgba(4,120,87,0.15)"},
             ],
             "threshold": {
                 "line": {"color": "#10B981", "width": 4},
@@ -104,8 +148,8 @@ def build_speedometer(display_score, baseline_score):
     if simulating:
         indicator_kwargs["delta"] = {
             "reference": baseline_score,
-            "increasing": {"color": "#059669"},
-            "decreasing": {"color": "#DC2626"},
+            "increasing": {"color": "#047857"},
+            "decreasing": {"color": "#B91C1C"},
         }
 
     fig = go.Figure(go.Indicator(**indicator_kwargs))
@@ -118,12 +162,26 @@ def build_speedometer(display_score, baseline_score):
     return fig
 
 
+def set_sample(text):
+    st.session_state.bid_input = text
+    st.session_state.pdf_notice = None
+
+
+def clear_bid():
+    st.session_state.bid_input = ""
+    st.session_state.pdf_notice = None
+
+
 if "bid_input" not in st.session_state:
     st.session_state.bid_input = WEAK_SAMPLE
 if "run_count" not in st.session_state:
     st.session_state.run_count = 0
 if "audit_run_id" not in st.session_state:
     st.session_state.audit_run_id = 0
+if "last_pdf_sig" not in st.session_state:
+    st.session_state.last_pdf_sig = None
+if "pdf_notice" not in st.session_state:
+    st.session_state.pdf_notice = None
 
 st.title("PPN 026 & Digital Procurement Readiness Auditor")
 st.caption(
@@ -144,33 +202,77 @@ with st.sidebar:
         help="New = emerging or unproven internally. Known = established ERP/platform.",
     )
     st.divider()
+    with st.expander("Scoring Methodology"):
+        st.caption(
+            "21 evidence & loophole checks scored ABSENT / STATED / VERIFIED (max 85 pts), "
+            "plus a 15-pt Documentary Verification Gate held back until signed annexes are attached."
+        )
+    st.divider()
     st.caption(f"Demo audits used this session: **{st.session_state.run_count} / 5**")
     st.caption("Do not upload confidential client tenders on this public demo.")
 
-c1, c2, c3 = st.columns([1.2, 1.2, 2.6])
-with c1:
-    if st.button("Load Weak Sample Bid", use_container_width=True):
-        st.session_state.bid_input = WEAK_SAMPLE
-with c2:
-    if st.button("Load Strong Sample Bid", use_container_width=True):
-        st.session_state.bid_input = STRONG_SAMPLE
-with c3:
-    pdf_file = st.file_uploader(
-        "Upload a Bid / Policy PDF (optional)",
-        type=["pdf"],
-        label_visibility="collapsed",
+b1, b2, b3, b4 = st.columns([1.2, 1.3, 1.45, 0.9])
+with b1:
+    st.button(
+        "Load Weak Sample",
+        use_container_width=True,
+        on_click=set_sample,
+        args=(WEAK_SAMPLE,),
     )
-    if pdf_file is not None:
-        reader = PdfReader(pdf_file)
-        extracted = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
-        if extracted:
-            st.session_state.bid_input = extracted[:12000]
-            st.success(f"Loaded {len(reader.pages)} page(s) from {pdf_file.name}")
+with b2:
+    st.button(
+        "Load Strong Summary",
+        use_container_width=True,
+        on_click=set_sample,
+        args=(STRONG_SAMPLE,),
+    )
+with b3:
+    st.button(
+        "Load NHS Detailed Pack",
+        use_container_width=True,
+        on_click=set_sample,
+        args=(NHS_SAMPLE,),
+    )
+with b4:
+    st.button(
+        "Clear Text",
+        use_container_width=True,
+        on_click=clear_bid,
+    )
+
+pdf_file = st.file_uploader(
+    "Optional: upload a Bid or Policy PDF to extract text into the box below",
+    type=["pdf"],
+)
+if pdf_file is None:
+    st.session_state.last_pdf_sig = None
+else:
+    pdf_sig = (pdf_file.name, pdf_file.size)
+    if pdf_sig != st.session_state.last_pdf_sig:
+        try:
+            reader = PdfReader(pdf_file)
+            extracted = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+            if extracted:
+                st.session_state.bid_input = extracted[:12000]
+                st.session_state.last_pdf_sig = pdf_sig
+                st.session_state.pdf_notice = (
+                    f"Loaded {len(reader.pages)} page(s) from {pdf_file.name} (first 12,000 characters)."
+                )
+            else:
+                st.warning("No selectable text found in that PDF. Try pasting the bid text directly.")
+                st.session_state.last_pdf_sig = pdf_sig
+        except Exception as err:
+            st.error(f"Could not read PDF: {type(err).__name__}")
+            st.session_state.last_pdf_sig = pdf_sig
+
+if st.session_state.pdf_notice:
+    st.caption(st.session_state.pdf_notice)
 
 bid_text = st.text_area(
     "Social Value Method Statement or Procurement Plan",
     key="bid_input",
-    height=180,
+    height=190,
+    placeholder="Paste your Social Value Method Statement or tender response here...",
 )
 
 api_key = get_api_key()
@@ -202,7 +304,6 @@ if "last_result" in st.session_state:
     run_id = st.session_state.audit_run_id
     action_plan = r.get("action_plan", [])
 
-    # Live calculation of ticked simulator actions before rendering gauge
     simulated_gain = sum(
         item["gain"]
         for item in action_plan
@@ -222,14 +323,24 @@ if "last_result" in st.session_state:
         if simulated_gain > 0:
             st.caption(
                 f"Simulating **+{simulated_gain} pts** over audited baseline ({r['total']} / 100). "
-                "Green marker = 80 Bid-Ready threshold."
+                "Green line = 80 Bid-Ready · Prose-only cap = 85 / 100."
             )
         else:
-            st.caption("Green marker = 80 / 100 Bid-Ready threshold. Tick fixes in Tab 1 to simulate your uplift.")
+            st.caption(
+                "Green line = 80 Bid-Ready · Prose-only cap = 85 / 100. "
+                "Tick fixes in Tab 1 to simulate your uplift."
+            )
     with m_col:
         st.metric("Audited Baseline Score", f"{r['total']} / 100")
-        st.metric("Projected Score (Simulator)", f"{projected_score} / 100", f"+{simulated_gain} pts" if simulated_gain else None)
-        st.metric("Automated Quality Check", "Refined & Verified" if r["rework_triggered"] else "Verified First Pass")
+        st.metric(
+            "Projected Score (Simulator)",
+            f"{projected_score} / 100",
+            f"+{simulated_gain} pts" if simulated_gain else None,
+        )
+        st.metric(
+            "Automated Quality Check",
+            "Refined & Verified" if r["rework_triggered"] else "Verified First Pass",
+        )
 
     st.info(f"**Recommended Rollout Strategy:** {r['fixed_strategy']}")
     st.warning(f"**#1 Priority Fix Before Submitting:** {r['priority_fix']}")
@@ -257,7 +368,12 @@ if "last_result" in st.session_state:
                 f"(`{r['total']} -> {min(100, r['total'] + top_3_gain)} / 100`)."
             )
             for item in action_plan:
-                tag = "PARTIAL" if item["status"] == "STATED" else "MISSING"
+                if item["metric_id"] == "DOC-ANNEX":
+                    tag = "ANNEX GATE"
+                elif item["status"] == "STATED":
+                    tag = "PARTIAL"
+                else:
+                    tag = "MISSING"
                 cb_label = (
                     f"**+{item['gain']} pts** — {item['title']} "
                     f"`{tag}: {item['earned']}/{item['max_pts']}` — {item['action']}"
@@ -275,7 +391,7 @@ if "last_result" in st.session_state:
             st.progress(pts / max_pts)
 
         if "checklist" in r:
-            with st.expander("View Full 18-Point Evidence Rubric (ABSENT / STATED / VERIFIED)"):
+            with st.expander("View Full 22-Point Evidence Rubric (21 Checks + 1 Documentary Gate)"):
                 for item in r["checklist"]:
                     st.write(
                         f"`{item['status']:<8}` **{item['earned']}/{item['max_pts']} pts** — "
@@ -307,6 +423,7 @@ if "last_result" in st.session_state:
             st.code(line, language="text")
 
     with t4:
+        score_lines = "\n".join(f"- **{label}:** {pts}" for label, pts in r["scores"].items())
         action_lines = "\n".join(
             f"- **+{i['gain']} pts** ({i['status']} {i['earned']}/{i['max_pts']}): {i['title']} — {i['action']}"
             for i in action_plan
@@ -316,6 +433,7 @@ if "last_result" in st.session_state:
             f"- **Overall Readiness Score:** {r['total']} / 100 ({r['band']})\n"
             f"- **Recommended Rollout Strategy:** {r['fixed_strategy']}\n"
             f"- **#1 Priority Fix:** {r['priority_fix']}\n\n"
+            f"## Category Score Breakdown\n{score_lines}\n\n"
             f"## Prioritised Score-Lift Action Plan\n{action_lines or 'No remaining evidence gaps.'}\n\n"
             f"## High-Level Compliance Summary\n{r['summary_report']}\n\n"
             f"## Thematic Delivery & Governance Review\n{r['thematic_report']}\n"
