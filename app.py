@@ -8,13 +8,25 @@ st.set_page_config(
     layout="wide",
 )
 
-# Minimalist monochrome / slate executive styling
+# Theme-aware executive styling (adapts automatically to Dark Mode & Light Mode)
 st.markdown(
     """
     <style>
-    .block-container { padding-top: 2rem; max-width: 1080px; }
-    h1, h2, h3 { color: #0F172A; letter-spacing: -0.02em; }
-    .stMetric { border: 1px solid #CBD5E1; border-radius: 6px; padding: 0.75rem; background: #F8FAFC; }
+    .block-container { padding-top: 2rem; max-width: 1100px; }
+    div[data-testid="stMetric"] {
+        background-color: var(--secondary-background-color);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 8px;
+        padding: 1rem 1.25rem;
+    }
+    div[data-testid="stMetricLabel"] p {
+        font-size: 0.9rem;
+        opacity: 0.85;
+    }
+    div[data-testid="stMetricValue"] {
+        font-size: 1.9rem;
+        font-weight: 700;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -56,27 +68,26 @@ if "run_count" not in st.session_state:
 
 st.title("PPN 026 & Digital Procurement Readiness Auditor")
 st.caption(
-    "Self-Correcting Multi-Agent Diagnostic — UK PPN 026 (Jan 2027) × PA23 Section 71 × "
-    "Peer-Reviewed SRSCM / SDEI & Tech Adoption Frameworks"
+    "Automated pre-submission diagnostic for UK PPN 026 (Jan 2027), Procurement Act 2023 Section 71, "
+    "ERP auditability, and SME supply-chain delivery."
 )
 
 with st.sidebar:
-    st.subheader("Supply & Tech Context")
+    st.subheader("Supply & Technology Context")
     supply_complexity = st.selectbox(
-        "Supply Complexity (Kraljic X-Axis)",
+        "Supply Market Complexity",
         ["Low", "High"],
-        help="Low = abundant suppliers (Non-Critical/Leverage). High = scarce/specialist supply (Bottleneck/Strategic).",
+        help="Low = abundant suppliers (Non-Critical/Leverage). High = scarce or specialist supply (Bottleneck/Strategic).",
     )
     tech_maturity = st.selectbox(
-        "Technology Boundary",
+        "Technology Maturity",
         ["New", "Known"],
-        help="New = emerging/unproven internally. Known = established ERP/platform.",
+        help="New = emerging or unproven internally. Known = established ERP/platform.",
     )
     st.divider()
     st.caption(f"Demo audits used this session: **{st.session_state.run_count} / 5**")
-    st.caption("Do not upload confidential client tenders on the public free demo.")
+    st.caption("Do not upload confidential client tenders on this public demo.")
 
-# Input controls: quick samples + optional PDF upload
 c1, c2, c3 = st.columns([1.2, 1.2, 2.6])
 with c1:
     if st.button("Load Weak Sample Bid", use_container_width=True):
@@ -85,7 +96,7 @@ with c2:
     if st.button("Load Strong Sample Bid", use_container_width=True):
         st.session_state.bid_input = STRONG_SAMPLE
 with c3:
-    pdf_file = st.file_uploader("Or upload a Bid / Policy PDF (optional)", type=["pdf"], label_visibility="collapsed")
+    pdf_file = st.file_uploader("Upload a Bid / Policy PDF (optional)", type=["pdf"], label_visibility="collapsed")
     if pdf_file is not None:
         reader = PdfReader(pdf_file)
         extracted = "\n".join((page.extract_text() or "") for page in reader.pages).strip()
@@ -102,11 +113,11 @@ bid_text = st.text_area(
 api_key = get_api_key()
 limit_hit = st.session_state.run_count >= 5
 
-if st.button("Run 3-Agent Readiness Audit", type="primary", disabled=limit_hit or not bid_text.strip()):
+if st.button("Run Readiness Audit", type="primary", disabled=limit_hit or not bid_text.strip()):
     if not api_key:
         st.error("GEMINI_API_KEY is missing. Add it in Streamlit Cloud Secrets (or your local .env file).")
     else:
-        with st.status("Running multi-agent workflow...", expanded=True) as status:
+        with st.status("Running readiness diagnostic...", expanded=True) as status:
             try:
                 result = run_full_audit(
                     api_key=api_key,
@@ -127,17 +138,17 @@ if "last_result" in st.session_state:
     st.divider()
 
     m1, m2, m3 = st.columns(3)
-    m1.metric("Readiness Score", f"{r['total']} / 100")
-    m2.metric("PA23 s.71 KPI Band", r["band"].split(" (")[0])
-    m3.metric("Quality Gate", "Rework -> Pass" if r["rework_triggered"] else "First-Time Pass")
+    m1.metric("Overall Readiness Score", f"{r['total']} / 100")
+    m2.metric("PA23 s.71 Risk Band", r["band"].split(" (")[0])
+    m3.metric("Automated Quality Check", "Refined & Verified" if r["rework_triggered"] else "Verified First Pass")
 
-    st.info(f"**Fixed Python Strategy (Zero AI):** {r['fixed_strategy']}")
+    st.info(f"**Recommended Rollout Strategy:** {r['fixed_strategy']}")
     st.warning(f"**#1 Priority Fix Before Submitting:** {r['priority_fix']}")
 
     t1, t2, t3, t4 = st.tabs([
         "1. Score Breakdown",
-        "2. PPN 026 & Ops Findings",
-        "3. Quality Gate & System Trace",
+        "2. Executive Summary & Thematic Review",
+        "3. AI Quality Gate & Audit Trail",
         "4. Export Brief",
     ])
 
@@ -148,30 +159,37 @@ if "last_result" in st.session_state:
             st.progress(pts / max_pts)
 
     with t2:
-        col_a, col_b = st.columns(2)
+        col_a, col_b = st.columns(2, gap="medium")
         with col_a:
-            st.subheader("Agent 1: PPN 026 & SROP")
-            st.markdown(r["agent_1"])
+            with st.container(border=True):
+                st.subheader("High-Level Compliance Summary")
+                st.caption("UK PPN 026 & Procurement Act 2023 Section 71")
+                st.divider()
+                st.markdown(r["summary_report"])
         with col_b:
-            st.subheader("Agent 2: Operations, Pitfalls & Clauses")
-            st.markdown(r["agent_2"])
+            with st.container(border=True):
+                st.subheader("Thematic Delivery & Governance Review")
+                st.caption("Operations, ERP Readiness, Risk & Commercial Terms")
+                st.divider()
+                st.markdown(r["thematic_report"])
 
     with t3:
-        st.subheader("Agent 3: Quality Gate History")
+        st.caption("Technical transparency log: deterministic routing + 3-agent self-correcting verification.")
+        st.subheader("Quality Gate Verification History")
         for entry in r["critic_history"]:
             st.markdown(entry)
-        st.subheader("Execution & Failover Trace")
+        st.subheader("Model Execution & Failover Trace")
         for line in r["trace_log"]:
             st.code(line, language="text")
 
     with t4:
         report_md = (
             f"# PPN 026 & Digital Procurement Readiness Brief\n\n"
-            f"- **Total Score:** {r['total']} / 100 ({r['band']})\n"
-            f"- **Fixed Strategy:** {r['fixed_strategy']}\n"
+            f"- **Overall Readiness Score:** {r['total']} / 100 ({r['band']})\n"
+            f"- **Recommended Rollout Strategy:** {r['fixed_strategy']}\n"
             f"- **#1 Priority Fix:** {r['priority_fix']}\n\n"
-            f"## Agent 1 — Regulatory & SROP\n{r['agent_1']}\n\n"
-            f"## Agent 2 — Operations, Pitfalls & Contract Clauses\n{r['agent_2']}\n"
+            f"## High-Level Compliance Summary\n{r['summary_report']}\n\n"
+            f"## Thematic Delivery & Governance Review\n{r['thematic_report']}\n"
         )
         st.download_button(
             "Download Executive Brief (.md)",
