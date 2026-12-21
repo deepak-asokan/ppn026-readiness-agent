@@ -11,10 +11,10 @@ FAST_MODELS = [
 ]
 
 STRATEGY_TABLE = {
-    ("Low", "New"): "EXPLORATIVE (Non-Critical/Leverage + New Tech): Low risk, High SDEI potential. Start with a 90-day / 5-event pilot before scaling.",
-    ("Low", "Known"): "OPPORTUNISTIC (Non-Critical/Leverage + Known Tech): Medium risk. Watch for SDEI dilution as cost-cutting crowds out diversity.",
-    ("High", "New"): "CAUTIONARY (Bottleneck + New Tech): High risk, Low SDEI potential. Protect supply continuity first; do not disrupt scarce suppliers.",
-    ("High", "Known"): "COLLABORATIVE (Strategic + Known Tech): Medium risk. Keep core ERP as backbone; layer analytics strictly for joint risk visibility.",
+    ("Low", "New"): "Explorative Pilot (Low Supply Complexity + New Tech): Low continuity risk with high social-value upside. Start with a 90-day / 5-event pilot before scaling.",
+    ("Low", "Known"): "Opportunistic Rollout (Low Supply Complexity + Known Tech): Medium risk. Guard against cost-cutting eroding supplier diversity and inclusion targets.",
+    ("High", "New"): "Cautionary Rollout (High Supply Complexity + New Tech): High continuity risk. Protect scarce Tier-2 supply first; avoid disruptive tech mandates.",
+    ("High", "Known"): "Collaborative Integration (High Supply Complexity + Known Tech): Medium risk. Keep core ERP as the backbone and layer analytics strictly for joint visibility.",
 }
 
 RULEBOOK_PPN026 = """
@@ -23,33 +23,34 @@ UK PPN 026 (effective Jan 2027, replaces PPN 06/20 — NEVER cite PPN 06/20 or C
 - Outcome 1 (Good Jobs): 1a create/retain jobs, 1b fair working conditions, 1c fair pay beyond minimum wage.
 - Outcome 2 (Skills): 2a training/retraining, 2b in-work progression, 2c talent pipeline (16-24 NEETs, care leavers, disability/long-term health).
 - PA23 Section 71: £5m+ contracts publish annual Social Value KPIs; failure risks discretionary exclusion.
+- Check balance between internal workforce commitments and wider community/supply chain commitments.
 """
 
-RULEBOOK_PHD = """
-STRICTLY USE THESE EXACT DEFINITIONS — DO NOT INVENT OTHERS:
-- JPSM 9 Pitfalls:
-  P1: Complex supply chain mapping & collaboration requirements
-  P2: Lack of mandated governance policies for technology & data
-  P3: Exclusion due to constraints & rate of innovation (SMEs)
-  P4: Digital divide causing shift of power to those with data (buyer opportunism)
-  P5: Lack of business case & market pressure for adoption
-  P6: Lack of digital foundation & clear vision for adoption (dark data)
-  P7: Data falsification and developer integrity (mock compliance)
-  P8: Lack of clarity on impact of technology on trust in buyer-supplier relationships
-  P9: Skepticism in non-critical buyer-supplier relationships
-- Ch. 4 Rule: Fix internal role ownership FIRST (move off Bid Manager). Layer APIs onto the PRIME's ERP — NEVER assume small SMEs have API-ready ERPs or force SMEs onto duplicate portals.
-- Ch. 10 Rule: Balance Safeguarding clauses with Coordination clauses; NEVER use punitive retentions or unannounced audits that destroy trust.
+RULEBOOK_OPERATIONS = """
+INTERNAL ANALYTICAL FRAMEWORKS (apply strictly, but write output in plain executive English):
+- 9 Interdependent Implementation Challenges to diagnose:
+  1. Complex multi-tier supply chain mapping & collaboration barriers
+  2. Lack of mandated governance policies for technology & data
+  3. SME exclusion due to resource constraints & pace of innovation
+  4. Digital divide shifting power to buyers with data (buyer opportunism)
+  5. Weak commercial business case & market pressure for adoption
+  6. Weak digital foundation & disconnected spreadsheets ("dark data")
+  7. Data falsification & tick-box mock compliance
+  8. Erosion of buyer-supplier trust from intrusive technology
+  9. Supplier scepticism in non-critical buyer-supplier relationships
+- ERP & Process Rule: Fix internal role ownership FIRST (move post-award tracking off the Bid Manager). Layer lightweight integration onto the PRIME's ERP — NEVER assume small SMEs have API-ready ERPs or force SMEs onto duplicate portals.
+- Contract Governance Rule: Balance fair contractual safeguards with collaborative supplier support; NEVER use punitive payment retentions or unannounced audits that destroy trust.
 """
 
 
 class AuditScorecard(BaseModel):
-    ppn_mac_score: int = Field(description="0-20: PPN 026 delivery plan")
-    srop_cohort_score: int = Field(description="0-15: Priority cohorts & SROP")
-    erp_evidence_score: int = Field(description="0-20: ERP & PA23 s.71 readiness")
-    sme_inclusion_score: int = Field(description="0-15: Low-burden SME onboarding")
-    pitfall_resilience_score: int = Field(description="0-15: JPSM pitfalls P1-P9")
-    contract_balance_score: int = Field(description="0-15: Ch.10 clause balance")
-    priority_fix: str = Field(description="1 crisp sentence: #1 fix before bid")
+    ppn_mac_score: int = Field(description="0-20: Concrete PPN 026 delivery plan")
+    cohort_impact_score: int = Field(description="0-15: Priority cohorts & internal/external social impact")
+    erp_evidence_score: int = Field(description="0-20: ERP & PA23 s.71 reporting auditability")
+    sme_inclusion_score: int = Field(description="0-15: Realistic, low-burden SME onboarding")
+    risk_resilience_score: int = Field(description="0-15: Protection against cascading implementation challenges")
+    contract_balance_score: int = Field(description="0-15: Fair contractual safeguards + supplier collaboration")
+    priority_fix: str = Field(description="1 crisp executive sentence: single highest-impact fix before submitting")
 
 
 def _ask_ai(client, sop, prompt_text, trace_log, step_label):
@@ -60,7 +61,7 @@ def _ask_ai(client, sop, prompt_text, trace_log, step_label):
                 model=model_name,
                 system_instruction=sop,
                 input=prompt_text,
-                generation_config={"temperature": 0.1, "max_output_tokens": 800},
+                generation_config={"temperature": 0.1, "max_output_tokens": 850},
             )
             elapsed = round(time.time() - start, 1)
             trace_log.append(f"{step_label}: {model_name} ({elapsed}s)")
@@ -98,7 +99,7 @@ def _clamp(val, max_pts):
 
 
 def run_full_audit(api_key, bid_text, supply_complexity, tech_maturity, progress=None):
-    """Runs the full 3-agent + Quality Gate + deterministic scoring pipeline."""
+    """Runs the 3-agent + Quality Gate + deterministic scoring pipeline."""
     client = genai.Client(api_key=api_key, http_options={"timeout": 20000})
     trace_log = []
 
@@ -106,42 +107,60 @@ def run_full_audit(api_key, bid_text, supply_complexity, tech_maturity, progress
         if progress:
             progress(msg)
 
-    # 1. Fixed Python Strategy Rule (0.0s, zero AI)
-    notify("Station 1/5: Classifying Kraljic & Tech Adoption Strategy (fixed rule)...")
+    # 1. Deterministic Strategy Rule (0.0s, zero AI)
+    notify("Step 1/5: Classifying rollout strategy (deterministic rule)...")
     fixed_strategy = STRATEGY_TABLE[(supply_complexity, tech_maturity)]
 
-    # 2. Agent 1 — Regulatory & SROP
-    notify("Station 2/5: Agent 1 auditing PPN 026 & SROP compliance...")
+    # 2. Agent 1 — High-Level Compliance Summary
+    notify("Step 2/5: Reviewing UK PPN 026 & PA23 Section 71 compliance...")
     agent_1_sop = (
-        f"You are Agent 1: UK PPN 026 & SROP Auditor.\nFollow ONLY this rulebook:\n{RULEBOOK_PPN026}\n"
-        "Keep it crisp (under 180 words). Output ONLY:\n"
-        "- **EVIDENCED MACs:**\n- **TOP 3 GAPS:**\n- **1-LINE VERDICT:**"
+        f"You are a senior UK Public Procurement Compliance Reviewer.\nFollow ONLY this rulebook:\n{RULEBOOK_PPN026}\n"
+        "Write in clear, concise executive English (under 180 words). Do NOT use academic jargon like 'SROP' or 'OSP/CSP'.\n"
+        "Use EXACTLY these three Markdown headings:\n"
+        "#### Evidenced Commitments\n"
+        "- (bullet points listing only evidenced PPN 026 criteria)\n"
+        "#### Critical Compliance Gaps\n"
+        "1. (top 3 numbered gaps)\n"
+        "#### Readiness Verdict\n"
+        "(1 crisp sentence)"
     )
-    agent_1_out = _ask_ai(client, agent_1_sop, bid_text, trace_log, "Agent 1 (PPN 026)")
+    summary_report = _ask_ai(client, agent_1_sop, bid_text, trace_log, "Agent 1 (Compliance Summary)")
 
-    # 3. Agent 2 — Operations, ERP & Cascading Pitfalls
-    notify("Station 3/5: Agent 2 diagnosing STS mismatch & cascading JPSM pitfalls...")
+    # 3. Agent 2 — Thematic Delivery & Governance Review
+    notify("Step 3/5: Evaluating operational alignment, delivery risks & contract terms...")
     agent_2_sop = (
-        f"You are Agent 2: Operations, ERP Readiness & Pitfall Critic.\nDo NOT repeat Agent 1.\n"
-        f"Follow ONLY these rules:\n{RULEBOOK_PHD}\nRespect the Fixed Strategy provided.\n"
-        "Keep it crisp (under 220 words). Output ONLY:\n"
-        "- **STS MISMATCH:**\n- **PITFALL CASCADE:** [trace cause -> effect using exact P1-P9 names]\n"
-        "- **ERP & WORKFLOW FIX:**\n- **SAFEGUARDING CLAUSE:**\n- **COORDINATION CLAUSE:**"
+        f"You are a senior Operations, ERP & Supply Chain Governance Advisor.\n"
+        f"Do NOT repeat the PPN 026 compliance list. Apply ONLY these rules:\n{RULEBOOK_OPERATIONS}\n"
+        "Respect the Recommended Rollout Strategy provided.\n"
+        "CRITICAL STYLE RULE: Write in plain executive English for bid directors and procurement leads. "
+        "NEVER print academic jargon or internal codes such as 'STS', 'JPSM', 'SROP', 'Ch. 4', 'Ch. 10', or 'P1-P9'.\n"
+        "Keep under 240 words. Use EXACTLY these five Markdown headings:\n"
+        "#### People, Process & Tech Alignment\n"
+        "(1-2 crisp sentences diagnosing where roles, tools, and supplier reality clash)\n"
+        "#### Key Challenges & Knock-On Risks\n"
+        "(1-2 crisp sentences tracing how one weakness triggers the next in plain English, e.g., A -> B -> C)\n"
+        "#### Process & ERP Redesign\n"
+        "(1-2 crisp sentences: fix internal ownership first, then practical ERP integration)\n"
+        "#### Contractual Safeguards\n"
+        "(1 crisp sentence: fair verification clause without punitive retentions)\n"
+        "#### Supplier Collaboration\n"
+        "(1 crisp sentence: practical SME support aligned to the rollout strategy)"
     )
     agent_2_prompt = (
-        f"FIXED STRATEGY: {fixed_strategy}\n\n"
+        f"RECOMMENDED ROLLOUT STRATEGY: {fixed_strategy}\n\n"
         f"ORIGINAL BID:\n{bid_text}\n\n"
-        f"AGENT 1 REPORT:\n{agent_1_out}"
+        f"COMPLIANCE SUMMARY:\n{summary_report}"
     )
-    final_ops_audit = _ask_ai(client, agent_2_sop, agent_2_prompt, trace_log, "Agent 2 (Ops Draft 1)")
+    thematic_report = _ask_ai(client, agent_2_sop, agent_2_prompt, trace_log, "Agent 2 (Thematic Draft 1)")
 
     # 4. Agent 3 — Quality Gate Rework Loop (max 1 rework)
-    notify("Station 4/5: Agent 3 inspecting output at Quality Gate...")
+    notify("Step 4/5: Running automated Quality Gate checks...")
     agent_3_sop = (
-        "You are Agent 3: Quality Gate Critic. Check Agent 2's draft against 3 strict rules:\n"
-        "1. INTERNAL ROLE FIRST: Did Agent 2 fix internal ownership BEFORE adding software?\n"
-        "2. REALISTIC FOR SMEs: Did Agent 2 layer tech onto the PRIME's ERP (NOT assume small SMEs have API-ready ERPs)?\n"
-        "3. FACT-STRICT: Did Agent 2 stick only to facts in the bid?\n"
+        "You are a strict Quality Gate Critic. Inspect the Thematic Delivery Review against 4 rules:\n"
+        "1. INTERNAL ROLE FIRST: Did it fix internal ownership BEFORE adding software?\n"
+        "2. REALISTIC FOR SMEs: Did it layer tech onto the PRIME's ERP (NOT assume small SMEs have API-ready ERPs)?\n"
+        "3. FACT-STRICT: Did it stick only to facts in the bid?\n"
+        "4. PLAIN ENGLISH: Did it avoid jargon/codes like 'STS', 'JPSM', 'P1', 'P3', 'P4', 'P9', 'SROP'?\n"
         "Start with EXACTLY one line: 'VERDICT: PASS' or 'VERDICT: REWORK'\n"
         "Then one line starting with 'FEEDBACK:' stating the exact fix needed (or 'All rules met')."
     )
@@ -152,40 +171,41 @@ def run_full_audit(api_key, bid_text, supply_complexity, tech_maturity, progress
         critic_out = _ask_ai(
             client,
             agent_3_sop,
-            f"ORIGINAL BID:\n{bid_text}\n\nAGENT 2 DRAFT:\n{final_ops_audit}",
+            f"ORIGINAL BID:\n{bid_text}\n\nTHEMATIC REVIEW DRAFT:\n{thematic_report}",
             trace_log,
-            f"Agent 3 (Check #{check_num})",
+            f"Agent 3 (Quality Gate #{check_num})",
         )
         critic_history.append(f"**Check #{check_num}:**\n{critic_out}")
         if "VERDICT: PASS" in critic_out:
             break
         if check_num == 1:
             rework_triggered = True
-            notify("Station 4/5: Quality Gate triggered REWORK -> Agent 2 revising...")
-            final_ops_audit = _ask_ai(
+            notify("Step 4/5: Quality Gate flagged an issue -> refining thematic review...")
+            thematic_report = _ask_ai(
                 client,
-                agent_2_sop + "\nFix EVERY issue listed in CRITIC FEEDBACK.",
-                f"{agent_2_prompt}\n\nPREVIOUS DRAFT:\n{final_ops_audit}\n\nCRITIC FEEDBACK:\n{critic_out}",
+                agent_2_sop + "\nFix EVERY issue listed in QUALITY GATE FEEDBACK.",
+                f"{agent_2_prompt}\n\nPREVIOUS DRAFT:\n{thematic_report}\n\nQUALITY GATE FEEDBACK:\n{critic_out}",
                 trace_log,
                 "Agent 2 (Rework)",
             )
 
     # 5. Structured Scorer + Deterministic Python Math
-    notify("Station 5/5: Computing locked JSON scorecard & PA23 s.71 band...")
+    notify("Step 5/5: Calculating executive scorecard & PA23 s.71 risk band...")
     scorer_sop = (
-        "You are a strict UK Public Procurement Scorer. Grade the ORIGINAL BID using Agent 1 and Agent 2's "
-        "approved findings. Score harshly where delivery plans, ERP evidence, or fair SME terms are missing."
+        "You are a strict UK Public Procurement Scorer. Grade the ORIGINAL BID using the approved "
+        "Compliance Summary and Thematic Review. Score harshly where delivery plans, ERP evidence, "
+        "or fair SME terms are missing. Use plain executive English with no academic jargon."
     )
-    scorer_input = f"ORIGINAL BID:\n{bid_text}\n\nAGENT 1:\n{agent_1_out}\n\nAPPROVED AGENT 2:\n{final_ops_audit}"
-    card = _ask_ai_structured(client, scorer_sop, scorer_input, AuditScorecard, trace_log, "Scorer (JSON)")
+    scorer_input = f"ORIGINAL BID:\n{bid_text}\n\nSUMMARY:\n{summary_report}\n\nTHEMATIC REVIEW:\n{thematic_report}"
+    card = _ask_ai_structured(client, scorer_sop, scorer_input, AuditScorecard, trace_log, "Scorer (Structured JSON)")
 
     scores = {
-        "PPN 026 Delivery (/20)": _clamp(card.ppn_mac_score, 20),
-        "Cohorts & SROP (/15)": _clamp(card.srop_cohort_score, 15),
-        "ERP & PA23 s.71 (/20)": _clamp(card.erp_evidence_score, 20),
-        "SME Onboarding (/15)": _clamp(card.sme_inclusion_score, 15),
-        "JPSM Pitfalls (/15)": _clamp(card.pitfall_resilience_score, 15),
-        "Contract Balance (/15)": _clamp(card.contract_balance_score, 15),
+        "PPN 026 Delivery Plan (/20)": _clamp(card.ppn_mac_score, 20),
+        "Priority Cohorts & Social Impact (/15)": _clamp(card.cohort_impact_score, 15),
+        "ERP & PA23 s.71 Auditability (/20)": _clamp(card.erp_evidence_score, 20),
+        "SME Inclusion & Feasibility (/15)": _clamp(card.sme_inclusion_score, 15),
+        "Delivery Risk Resilience (/15)": _clamp(card.risk_resilience_score, 15),
+        "Commercial & Contract Balance (/15)": _clamp(card.contract_balance_score, 15),
     }
     total = sum(scores.values())
 
@@ -194,14 +214,14 @@ def run_full_audit(api_key, bid_text, supply_complexity, tech_maturity, progress
     elif total >= 60:
         band = "APPROACHING TARGET (Close ERP & SME Gaps)"
     elif total >= 40:
-        band = "REQUIRES IMPROVEMENT (Design Incongruence)"
+        band = "REQUIRES IMPROVEMENT (Operational Misalignment)"
     else:
         band = "INADEQUATE (High PA23 Exclusion Risk)"
 
     return {
         "fixed_strategy": fixed_strategy,
-        "agent_1": agent_1_out,
-        "agent_2": final_ops_audit,
+        "summary_report": summary_report,
+        "thematic_report": thematic_report,
         "critic_history": critic_history,
         "rework_triggered": rework_triggered,
         "scores": scores,
