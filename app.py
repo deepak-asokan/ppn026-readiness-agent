@@ -1,12 +1,17 @@
 import os
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from pypdf import PdfReader
+from annex_verifier import apply_annex_results, verify_annex_pack
 from engine import get_band_label, run_full_audit
 from tracker import render_evm_tracker
 
+MAX_ANNEX_FILES = 5
+MAX_ANNEX_BYTES = 5 * 1024 * 1024
+
 st.set_page_config(
-    page_title="PPN 026 & Digital Procurement Readiness Auditor",
+    page_title="PPN 026 & Digital Procurement Readiness Suite",
     layout="wide",
 )
 
@@ -177,17 +182,21 @@ if "bid_input" not in st.session_state:
     st.session_state.bid_input = WEAK_SAMPLE
 if "run_count" not in st.session_state:
     st.session_state.run_count = 0
+if "annex_run_count" not in st.session_state:
+    st.session_state.annex_run_count = 0
 if "audit_run_id" not in st.session_state:
     st.session_state.audit_run_id = 0
 if "last_pdf_sig" not in st.session_state:
     st.session_state.last_pdf_sig = None
 if "pdf_notice" not in st.session_state:
     st.session_state.pdf_notice = None
+if "annex_result" not in st.session_state:
+    st.session_state.annex_result = None
 
 st.title("PPN 026 & Digital Procurement Readiness Suite")
 st.caption(
     "Lifecycle control for UK PPN 026 (Jan 2027) and Procurement Act 2023 Section 71 — "
-    "from pre-submission diagnostic to post-award Earned Value tracking."
+    "from pre-submission diagnostic and annex pre-screening to post-award Earned Value tracking."
 )
 
 mode = st.radio(
@@ -218,11 +227,12 @@ with st.sidebar:
     with st.expander("Scoring Methodology"):
         st.caption(
             "21 evidence & loophole checks scored ABSENT / STATED / VERIFIED (max 85 pts), "
-            "plus a 15-pt Documentary Verification Gate held back until signed annexes are attached."
+            "plus 5 Supporting Annex checks (3 pts each = 15 pts) held back until synthetic/test annexes are uploaded and screened."
         )
     st.divider()
-    st.caption(f"Demo audits used this session: **{st.session_state.run_count} / 5**")
-    st.caption("Do not upload confidential client tenders on this public demo.")
+    st.caption(f"Full audits used this session: **{st.session_state.run_count} / 5**")
+    st.caption(f"Annex re-checks used this session: **{st.session_state.annex_run_count} / 5**")
+    st.caption("Do not upload real confidential tenders, wet-ink signatures, or live DPIAs on this public demo.")
 
 b1, b2, b3, b4 = st.columns([1.2, 1.3, 1.45, 0.9])
 with b1:
@@ -288,32 +298,110 @@ bid_text = st.text_area(
     placeholder="Paste your Social Value Method Statement or tender response here...",
 )
 
+valid_annexes = []
+with st.expander("Supporting Annexes (Optional — Pre-Screen to Unlock up to +15 pts DOC-ANNEX)"):
+    st.caption(
+        "Upload up to **5 fictional/redacted PDFs** (max 5 MB each): MOUs, Living Wage cert, "
+        "RACI matrix, DPIA/data-sharing annex, and independent audit quote. "
+        "Automated completeness & consistency pre-screening only — not legal verification."
+    )
+    annex_files = st.file_uploader(
+        "Upload supporting annex PDFs",
+        type=["pdf"],
+        accept_multiple_files=True,
+        key="annex_uploader",
+        label_visibility="collapsed",
+    )
+    if annex_files:
+        if len(annex_files) > MAX_ANNEX_FILES:
+            st.warning(f"Only the first {MAX_ANNEX_FILES} PDFs will be inspected.")
+        for af in annex_files[:MAX_ANNEX_FILES]:
+            raw_bytes = af.getvalue()
+            if len(raw_bytes) > MAX_ANNEX_BYTES:
+                st.warning(f"Skipped {af.name} (exceeds 5 MB demo limit).")
+            else:
+                valid_annexes.append((af.name, raw_bytes))
+        if valid_annexes:
+            st.caption("Ready to inspect: " + ", ".join(name for name, _ in valid_annexes))
+
 api_key = get_api_key()
 limit_hit = st.session_state.run_count >= 5
+annex_limit_hit = st.session_state.annex_run_count >= 5
 
-if st.button("Run Readiness Audit", type="primary", disabled=limit_hit or not bid_text.strip()):
+btn_col1, btn_col2 = st.columns([1.2, 1.5])
+with btn_col1:
+    run_full_clicked = st.button(
+        "Run Readiness Audit",
+        type="primary",
+        disabled=limit_hit or not bid_text.strip(),
+        use_container_width=True,
+    )
+with btn_col2:
+    run_annex_only_clicked = False
+    if "base_result" in st.session_state and valid_annexes:
+        run_annex_only_clicked = st.button(
+            "Verify Uploaded Annexes Only (Saves Quota)",
+            disabled=annex_limit_hit or not bid_text.strip(),
+            use_container_width=True,
+        )
+
+if run_full_clicked:
     if not api_key:
         st.error("GEMINI_API_KEY is missing. Add it in Streamlit Cloud Secrets (or your local .env file).")
     else:
         with st.status("Running readiness diagnostic...", expanded=True) as status:
             try:
-                result = run_full_audit(
+                base_res = run_full_audit(
                     api_key=api_key,
                     bid_text=bid_text,
                     supply_complexity=supply_complexity,
                     tech_maturity=tech_maturity,
                     progress=lambda msg: status.write(msg),
+                    has_evidence_pack=False,
                 )
+                st.session_state.base_result = base_res
                 st.session_state.run_count += 1
+                st.session_state.annex_result = None
+
+                if valid_annexes and not annex_limit_hit:
+                    status.write("Step 6/6: Pre-screening uploaded supporting annexes (DOC-ANNEX 15 pts)...")
+                    annex_res = verify_annex_pack(
+                        api_key=api_key,
+                        bid_text=bid_text,
+                        file_payloads=valid_annexes,
+                        progress=lambda msg: status.write(msg),
+                    )
+                    st.session_state.annex_result = annex_res
+                    st.session_state.annex_run_count += 1
+
                 st.session_state.audit_run_id += 1
-                st.session_state.last_result = result
                 status.update(label="Audit complete", state="complete", expanded=False)
             except Exception as err:
                 status.update(label="Audit failed", state="error")
                 st.error(str(err))
 
-if "last_result" in st.session_state:
-    r = st.session_state.last_result
+if run_annex_only_clicked:
+    if not api_key:
+        st.error("GEMINI_API_KEY is missing. Add it in Streamlit Cloud Secrets (or your local .env file).")
+    else:
+        with st.status("Pre-screening uploaded supporting annexes...", expanded=True) as status:
+            try:
+                annex_res = verify_annex_pack(
+                    api_key=api_key,
+                    bid_text=bid_text,
+                    file_payloads=valid_annexes,
+                    progress=lambda msg: status.write(msg),
+                )
+                st.session_state.annex_result = annex_res
+                st.session_state.annex_run_count += 1
+                st.session_state.audit_run_id += 1
+                status.update(label="Annex screening complete", state="complete", expanded=False)
+            except Exception as err:
+                status.update(label="Annex screening failed", state="error")
+                st.error(str(err))
+
+if "base_result" in st.session_state:
+    r = apply_annex_results(st.session_state.base_result, st.session_state.annex_result)
     run_id = st.session_state.audit_run_id
     action_plan = r.get("action_plan", [])
 
@@ -336,12 +424,17 @@ if "last_result" in st.session_state:
         if simulated_gain > 0:
             st.caption(
                 f"Simulating **+{simulated_gain} pts** over audited baseline ({r['total']} / 100). "
-                "Green line = 80 Bid-Ready · Prose-only cap = 85 / 100."
+                "Green line = 80 Bid-Ready."
+            )
+        elif r.get("has_annexes"):
+            st.caption(
+                f"Green line = 80 Bid-Ready · Annex gate unlocked **{r['annex_total']} / 15 pts** "
+                f"(pending human sign-off). Mode: {r['annex_mode']}."
             )
         else:
             st.caption(
                 "Green line = 80 Bid-Ready · Prose-only cap = 85 / 100. "
-                "Tick fixes in Tab 1 to simulate your uplift."
+                "Upload supporting annexes above or tick fixes in Tab 1."
             )
     with m_col:
         st.metric("Audited Baseline Score", f"{r['total']} / 100")
@@ -351,8 +444,8 @@ if "last_result" in st.session_state:
             f"+{simulated_gain} pts" if simulated_gain else None,
         )
         st.metric(
-            "Automated Quality Check",
-            "Refined & Verified" if r["rework_triggered"] else "Verified First Pass",
+            "Documentary Gate (DOC-ANNEX)",
+            f"{r['annex_total']} / 15" if r.get("has_annexes") else "0 / 15 (No Annexes)",
         )
 
     st.info(f"**Recommended Rollout Strategy:** {r['fixed_strategy']}")
@@ -373,7 +466,7 @@ if "last_result" in st.session_state:
         )
 
         if not action_plan:
-            st.success("Every evidence check is verified at full credit (100 / 100).")
+            st.success("All evidence and annex checks are consistent (pending final human sign-off).")
         else:
             top_3_gain = sum(item["gain"] for item in action_plan[:3])
             st.write(
@@ -383,6 +476,8 @@ if "last_result" in st.session_state:
             for item in action_plan:
                 if item["metric_id"] == "DOC-ANNEX":
                     tag = "ANNEX GATE"
+                elif item["metric_id"].startswith("ANNEX-"):
+                    tag = "ANNEX CHECK"
                 elif item["status"] == "STATED":
                     tag = "PARTIAL"
                 else:
@@ -396,6 +491,29 @@ if "last_result" in st.session_state:
                     key="sim_" + str(run_id) + "_" + item["field"],
                 )
 
+        if r.get("annex_rows"):
+            st.divider()
+            st.subheader("Supporting Annex Pre-Screening (DOC-ANNEX: " + str(r["annex_total"]) + " / 15 pts)")
+            st.caption(
+                "Mode: **" + r["annex_mode"] + "** · Files checked: " + ", ".join(r["files_checked"]) + ". "
+                "Human review is required to confirm legal validity, signature authenticity, and live registries."
+            )
+            annex_df = pd.DataFrame(
+                [
+                    {
+                        "Metric ID": row["metric_id"],
+                        "Annex Check": row["title"],
+                        "Status": row["status"],
+                        "Score": str(row["earned"]) + " / " + str(row["max_pts"]),
+                        "Matched File": row["matched_file"],
+                        "Extracted Excerpt": row["evidence_quote"],
+                        "Issues / Next Step": row["issues"],
+                    }
+                    for row in r["annex_rows"]
+                ]
+            )
+            st.dataframe(annex_df, hide_index=True, use_container_width=True)
+
         st.divider()
         st.subheader("Category Breakdown")
         for label, pts in r["scores"].items():
@@ -404,10 +522,15 @@ if "last_result" in st.session_state:
             st.progress(pts / max_pts)
 
         if "checklist" in r:
-            with st.expander("View Full 22-Point Evidence Rubric (21 Checks + 1 Documentary Gate)"):
+            exp_label = (
+                "View Full 26-Point Evidence Rubric (21 Checks + 5 Annex Checks)"
+                if r.get("has_annexes")
+                else "View Full 22-Point Evidence Rubric (21 Checks + 1 Documentary Gate)"
+            )
+            with st.expander(exp_label):
                 for item in r["checklist"]:
                     st.write(
-                        f"`{item['status']:<8}` **{item['earned']}/{item['max_pts']} pts** — "
+                        f"`{item['status']:<12}` **{item['earned']}/{item['max_pts']} pts** — "
                         f"**{item['title']}** (`{item['metric_id']}`)"
                     )
 
@@ -441,12 +564,24 @@ if "last_result" in st.session_state:
             f"- **+{i['gain']} pts** ({i['status']} {i['earned']}/{i['max_pts']}): {i['title']} — {i['action']}"
             for i in action_plan
         )
+        annex_section = ""
+        if r.get("annex_rows"):
+            annex_lines = "\n".join(
+                f"- **`{row['metric_id']}` {row['title']} ({row['earned']}/{row['max_pts']} pts — {row['status']})**: "
+                f"File: `{row['matched_file']}` | Excerpt: \"{row['evidence_quote']}\" | Notes: {row['issues']}"
+                for row in r["annex_rows"]
+            )
+            annex_section = (
+                "\n## Supporting Annex Pre-Screening (Human Sign-Off Required)\n"
+                f"*Mode: {r['annex_mode']}*\n\n{annex_lines}\n"
+            )
         report_md = (
             f"# PPN 026 & Digital Procurement Readiness Brief\n\n"
             f"- **Overall Readiness Score:** {r['total']} / 100 ({r['band']})\n"
             f"- **Recommended Rollout Strategy:** {r['fixed_strategy']}\n"
             f"- **#1 Priority Fix:** {r['priority_fix']}\n\n"
-            f"## Category Score Breakdown\n{score_lines}\n\n"
+            f"## Category Score Breakdown\n{score_lines}\n"
+            f"{annex_section}\n"
             f"## Prioritised Score-Lift Action Plan\n{action_lines or 'No remaining evidence gaps.'}\n\n"
             f"## High-Level Compliance Summary\n{r['summary_report']}\n\n"
             f"## Thematic Delivery & Governance Review\n{r['thematic_report']}\n"
